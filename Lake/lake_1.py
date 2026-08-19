@@ -167,6 +167,8 @@ def simulate_lake_model(
     X_t = 0.0
     T = constants["T"]
 
+    X = [X_t]
+
     for t in range(T):
         a_c = community.observe_and_act(t, X_t, decisions)
         r_r = regulator.observe_and_act(t, X_t, decisions)
@@ -183,18 +185,21 @@ def simulate_lake_model(
         if X_t >= env.X_crit:
             break  # absorbing eutrophic state
 
-    return {
-        "community": {
-            "economic_benefit": community.economic_benefit,
-            "eutrophication_occurred": community.failed,
-        },
-        "regulator": {
-            "total_pollution": regulator.total_pollution,
-            "regulation_cost": regulator.regulation_cost,
-            "eutrophication_occurred": regulator.failed,
-        },
-        "environment": {
-            "X_crit": env.X_crit,
-            "final_pollution": X_t,
-        },
-    }
+        X.append(X_t)
+
+    # return {
+    #     "community": {
+    #         "economic_benefit": community.economic_benefit,
+    #         "eutrophication_occurred": community.failed,
+    #     },
+    #     "regulator": {
+    #         "total_pollution": regulator.total_pollution,
+    #         "regulation_cost": regulator.regulation_cost,
+    #         "eutrophication_occurred": regulator.failed,
+    #     },
+    #     "environment": {
+    #         "X": X,
+    #         "final_pollution": X_t,
+    #     },
+    # }
+    return X, env.X_crit

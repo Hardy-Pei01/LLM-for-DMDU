@@ -136,7 +136,7 @@ class EnvironmentalRegulator:
         params must include:
             cost_coeff : coefficient for remediation cost
         """
-        self.cost_coeff = params["cost_coeff"]
+        self.cost_coeff = 0
 
     def remediation_cost(self, r_t: float) -> float:
         return self.cost_coeff * (r_t ** 2)
@@ -189,7 +189,7 @@ def simulate_lake_model(
     })
 
     regulator = EnvironmentalRegulator({
-        "cost_coeff": constant_params["cost_coeff"]
+        "cost_coeff": 0
     })
 
     # --- Compute endogenous tipping point ---
@@ -205,8 +205,8 @@ def simulate_lake_model(
     states = [X]
 
     for t in range(env.T):
-        a_t = decisions["a"][t]
-        r_t = decisions["r"][t]
+        a_t = decisions["a_community"][t]
+        r_t = decisions["r_regulator"][t]
         epsilon_t = env.draw_natural_pollution()
 
         X = env.step(X, a_t, r_t, epsilon_t)
@@ -216,12 +216,13 @@ def simulate_lake_model(
             break  # irreversible eutrophication
 
     # --- Evaluate objectives ---
-    results = {}
-    results.update(
-        community.evaluate_objectives(decisions["a"], states, x_crit)
-    )
-    results.update(
-        regulator.evaluate_objectives(decisions["r"], states, x_crit)
-    )
-
-    return results
+    # results = {}
+    # results.update(
+    #     community.evaluate_objectives(decisions["a_community"], states, x_crit)
+    # )
+    # results.update(
+    #     regulator.evaluate_objectives(decisions["r_regulator"], states, x_crit)
+    # )
+    #
+    # return results
+    return states, x_crit

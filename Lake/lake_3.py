@@ -29,8 +29,8 @@ class LakeEnvironment:
         self.q = uncertain_params["q"]
 
         # Mean and std of the *lognormal variable*
-        self.mu_eps = uncertain_params["mu_eps"]
-        self.sigma_eps = uncertain_params["sigma_eps"]
+        self.mu_eps = uncertain_params["mu"]
+        self.sigma_eps = uncertain_params["sigma"]
 
         self.T = horizon
 
@@ -99,13 +99,13 @@ class LocalCommunity:
         constant_params: {alpha}
         """
         self.alpha = constant_params["alpha"]
-        self.delta = uncertain_params["delta_C"]
+        self.delta = uncertain_params["delta"]
 
         self.economic_benefit = 0.0
         self.eutrophication_occurred = False
 
     def decide(self, t, X_t, a_R_t, decisions):
-        return decisions["a_C"][t]
+        return decisions["a_community"][t]
 
     def update_objectives(self, t, A_t, X_t, X_crit):
         self.economic_benefit += self.alpha * A_t * (self.delta ** t)
@@ -133,14 +133,14 @@ class EnvironmentalRegulator:
         """
         uncertain_params: {delta_R}
         """
-        self.delta = uncertain_params["delta_R"]
+        self.delta = uncertain_params["delta"]
 
         self.eutrophication_occurred = False
         self.restriction_cost = 0.0
         self.pollution_stock_cost = 0.0
 
     def decide(self, t, X_t, a_C_t, decisions):
-        return decisions["a_R"][t]
+        return decisions["r_regulator"][t]
 
     def update_objectives(self, t, X_t, a_C_t, a_R_t, X_crit):
         if X_t >= X_crit:
@@ -161,7 +161,7 @@ class EnvironmentalRegulator:
 # Unified Simulation Interface
 # ============================================================
 
-def simulate_lake_governance(decisions, uncertain_params, constant_params):
+def simulate_lake_model(decisions, uncertain_params, constant_params):
     """
     Unified model interface.
 
@@ -213,22 +213,25 @@ def simulate_lake_governance(decisions, uncertain_params, constant_params):
         uncertain_params=uncertain_params
     )
 
+    X = []
     # Simulation loop
     for t in range(T):
         X_t = env.X[t]
 
-        a_C_t = community.decide(t, X_t, decisions["a_R"][t], decisions)
+        a_C_t = community.decide(t, X_t, decisions["r_regulator"][t], decisions)
         a_R_t = regulator.decide(t, X_t, a_C_t, decisions)
 
-        A_t = min(a_C_t, a_R_t)
+        A_t = min(a_C_t - a_R_t, 1)
 
         env.step(t, A_t)
 
         community.update_objectives(t, A_t, X_t, env.X_crit)
         regulator.update_objectives(t, X_t, a_C_t, a_R_t, env.X_crit)
+        X.append(X_t)
 
-    results = {}
-    results.update(community.evaluate_objectives())
-    results.update(regulator.evaluate_objectives())
-
-    return results
+    # results = {}
+    # results.update(community.evaluate_objectives())
+    # results.update(regulator.evaluate_objectives())
+    #
+    # return results
+    return X, env.X_crit

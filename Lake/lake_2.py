@@ -217,6 +217,8 @@ def simulate_lake_model(
     a_series = decision_variables["a_community"]
     r_series = decision_variables["r_regulator"]
 
+    X_lis = [0]
+
     for t in range(T):
         a_t = a_series[t]
         r_t = r_series[t]
@@ -238,12 +240,16 @@ def simulate_lake_model(
             eutrophic=(E == 1),
         )
 
+        X_lis.append(X)
+
         if E == 1:
             break  # irreversible regime
 
     # Combine objectives (no aggregation)
-    objectives = {}
-    objectives.update(community.objectives())
-    objectives.update(regulator.objectives())
+    # objectives = {}
+    # objectives.update(community.objectives())
+    # objectives.update(regulator.objectives())
+    #
+    # return objectives
 
-    return objectives
+    return X_lis, env.X_crit
