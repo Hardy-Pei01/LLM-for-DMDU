@@ -30,18 +30,18 @@ class MarketEnvironment:
 
     def sample_conventional_bids(self, t: int):
         bids = []
-        for i in range(self.constants["n_conventional"]):
+        for i in range(3):
             p = np.random.normal(
                 self.uncertainties["mu_pi"][i],
                 self.uncertainties["sigma_pi"][i]
             )
-            b = self.constants["b_i"][i]
+            b = self.constants["b_conv"][i]
             bids.append({"agent": f"conv_{i}", "b": b, "p": p})
         return bids
 
     def sample_solar_bid(self, t: int):
-        a = self.constants["solar_a"]
-        b = self.constants["solar_b"]
+        a = self.constants["a"]
+        b = self.constants["b"]
         quantity = max(0.0, a + b * np.cos(2 * np.pi * t / 24))
         price = np.random.normal(
             self.uncertainties["mu_ps"],
@@ -125,7 +125,7 @@ class SystemRegulator:
 # Unified Simulation Interface (Single Run)
 # ============================================================
 
-def simulate_unified_model(
+def simulate_unified_model3(
     decisions: Dict[str, Any],
     uncertainties: Dict[str, Any],
     constants: Dict[str, Any]
@@ -159,19 +159,21 @@ def simulate_unified_model(
     wind = WindProducer(decisions)
     regulator = SystemRegulator(decisions)
 
-    total_profit = 0.0
+    total_profit = []
     total_imbalance = 0.0
     total_system_cost = 0.0
-    total_wind_dispatch = 0.0
+    total_wind_dispatch = []
+    prices = []
 
     for t in range(1, 25):
+
         demand = env.sample_demand(t)
         wind_gen = env.sample_wind_generation(t)
 
         bids = []
         bids.extend(env.sample_conventional_bids(t))
         bids.append(env.sample_solar_bid(t))
-        bids.append(wind.submit_bid(t))
+        bids.append(wind.submit_bid(t-1))
 
         price, dispatch = env.clear_market(bids, demand)
 
@@ -182,7 +184,7 @@ def simulate_unified_model(
             wind_gen,
             regulator.penalty()
         )
-        total_profit += profit
+        total_profit.append(profit)
 
         # System-level quantities
         for agent, d in dispatch.items():
@@ -194,7 +196,8 @@ def simulate_unified_model(
             total_imbalance += imbalance
             total_system_cost += price * d + regulator.penalty() * imbalance
 
-        total_wind_dispatch += dispatch.get("wind", 0.0)
+        total_wind_dispatch.append(dispatch.get("wind", 0.0))
+        prices.append(price)
 
     # ========================================================
     # Objective Values (Single Realization)
@@ -210,4 +213,5 @@ def simulate_unified_model(
         "wind_dispatch": total_wind_dispatch,
     }
 
-    return objectives
+    # return objectives
+    return prices, total_profit, total_wind_dispatch

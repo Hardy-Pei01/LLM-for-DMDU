@@ -29,14 +29,14 @@ class MarketEnvironment:
         ]
 
         p_solar = np.random.normal(
-            self.uncertain["solar_price_mu"],
-            self.uncertain["solar_price_sigma"],
+            self.uncertain["mu_ps"],
+            self.uncertain["sigma_ps"],
         )
 
         b_solar = max(
             0.0,
-            self.const["solar_a"]
-            + self.const["solar_b"] * np.cos(2 * np.pi * t / 24),
+            self.const["a"]
+            + self.const["b"] * np.cos(2 * np.pi * (t+1) / 24),
         )
 
         return {
@@ -119,7 +119,7 @@ class UnifiedSimulator:
 
         # Storage for outcomes
         self.results = {
-            "wind_profit": 0.0,
+            "wind_profit": [],
             "wind_imbalance": 0.0,
             "prices": [],
             "wind_dispatch": [],
@@ -134,7 +134,7 @@ class UnifiedSimulator:
             bids = []
 
             # Conventional producers
-            for i, b_i in enumerate(self.env.const["conv_capacities"]):
+            for i, b_i in enumerate(self.env.const["b_conv"]):
                 bids.append((b_i, exo["p_conv"][i], f"conv_{i}"))
 
             # Solar producer
@@ -153,20 +153,20 @@ class UnifiedSimulator:
             penalty = self.regulator.q_u * u_t
 
             # Store results
-            self.results["wind_profit"] += c_t * x_wt - penalty
+            self.results["wind_profit"].append(c_t * x_wt - penalty)
             self.results["wind_imbalance"] += u_t
             self.results["penalty_revenue"] += penalty
             self.results["prices"].append(c_t)
             self.results["wind_dispatch"].append(x_wt)
 
-        return self.results
+        return self.results["prices"], self.results["wind_profit"], self.results["wind_dispatch"]
 
 
 # ============================================================
 # Interface Function
 # ============================================================
 
-def simulate_unified_model(
+def simulate_unified_model4(
     decision_vars: Dict[str, Any],
     uncertain_params: Dict[str, Any],
     constant_params: Dict[str, Any],
@@ -209,16 +209,18 @@ def simulate_unified_model(
     simulator = UnifiedSimulator(env, wind, regulator)
     results = simulator.run()
 
-    objectives = {
-        # Wind producer objectives
-        "wind_expected_profit": results["wind_profit"],
-        "wind_total_imbalance": results["wind_imbalance"],
-        "wind_profit_variance_proxy": np.var(results["prices"]),
+    # objectives = {
+    #     # Wind producer objectives
+    #     "wind_expected_profit": results["wind_profit"],
+    #     "wind_total_imbalance": results["wind_imbalance"],
+    #     "wind_profit_variance_proxy": np.var(results["prices"]),
+    #
+    #     # Regulator objectives
+    #     "system_price_variance": np.var(results["prices"]),
+    #     "renewable_utilization": np.sum(results["wind_dispatch"]),
+    #     "total_penalty_revenue": results["penalty_revenue"],
+    # }
+    #
+    # return objectives
 
-        # Regulator objectives
-        "system_price_variance": np.var(results["prices"]),
-        "renewable_utilization": np.sum(results["wind_dispatch"]),
-        "total_penalty_revenue": results["penalty_revenue"],
-    }
-
-    return objectives
+    return results

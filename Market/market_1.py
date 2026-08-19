@@ -106,6 +106,7 @@ class WindProducer:
     def evaluate(self, trajectory):
         profits = []
         imbalances = []
+        dispatch = []
 
         for t in range(24):
             c_t = trajectory["prices"][t]
@@ -117,12 +118,14 @@ class WindProducer:
 
             profits.append(profit)
             imbalances.append(under_delivery)
+            dispatch.append(x_w)
 
-        return {
-            "expected_profit": np.sum(profits),
-            "total_imbalance": np.sum(imbalances),
-            "revenue_variance": np.var(profits),
-        }
+        # return {
+        #     "expected_profit": np.sum(profits),
+        #     "total_imbalance": np.sum(imbalances),
+        #     "revenue_variance": np.var(profits),
+        # }
+        return profits, dispatch
 
 
 class SystemRegulator:
@@ -167,7 +170,7 @@ class SystemRegulator:
         }
 
 
-def simulate_unified_model(decisions, uncertainties, constants):
+def simulate_unified_model1(decisions, uncertainties, constants):
     """
     Unified simulation interface.
 
@@ -221,10 +224,12 @@ def simulate_unified_model(decisions, uncertainties, constants):
     wind_agent = WindProducer(decisions, constants)
     regulator = SystemRegulator()
 
-    wind_objectives = wind_agent.evaluate(trajectory)
+    profits, dispatch = wind_agent.evaluate(trajectory)
     regulator_objectives = regulator.evaluate(trajectory)
 
-    return {
-        "wind_producer_objectives": wind_objectives,
-        "regulator_objectives": regulator_objectives,
-    }
+    # return {
+    #     "wind_producer_objectives": wind_objectives,
+    #     "regulator_objectives": regulator_objectives,
+    # }
+
+    return trajectory["prices"], profits, dispatch

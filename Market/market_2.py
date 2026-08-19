@@ -27,8 +27,8 @@ class MarketEnvironment:
         # Conventional bid prices (uncertain)
         p_conv = {
             i: rng.normal(
-                self.uncertainties["mu_p_conv"][i],
-                self.uncertainties["sigma_p_conv"][i],
+                self.uncertainties["mu_pi"][i],
+                self.uncertainties["sigma_pi"][i],
                 size=T
             )
             for i in range(len(self.constants["b_conv"]))
@@ -36,8 +36,8 @@ class MarketEnvironment:
 
         # Solar bid prices (uncertain)
         p_solar = rng.normal(
-            self.uncertainties["mu_p_solar"],
-            self.uncertainties["sigma_p_solar"],
+            self.uncertainties["mu_ps"],
+            self.uncertainties["sigma_ps"],
             size=T
         )
 
@@ -85,6 +85,7 @@ class WindProducer:
     def evaluate(self, prices, dispatch, generation, penalty):
         revenue = 0.0
         imbalance = 0.0
+        revenue_lis = []
 
         for t in range(len(prices)):
             x = dispatch[t]
@@ -93,16 +94,18 @@ class WindProducer:
 
             revenue += prices[t] * x - penalty * u
             imbalance += u
+            revenue_lis.append(prices[t] * x - penalty * u)
 
-        return {
-            "expected_revenue": revenue,
-            "expected_imbalance": imbalance
-        }
+        # return {
+        #     "expected_revenue": revenue,
+        #     "expected_imbalance": imbalance
+        # }
+        return revenue_lis
 
 
 class Regulator:
     def __init__(self, decisions):
-        self.penalty = decisions["imbalance_penalty"]
+        self.penalty = decisions["q_u"]
 
     def evaluate(self, prices, wind_dispatch, wind_imbalance):
         return {
@@ -113,7 +116,7 @@ class Regulator:
         }
 
 
-def simulate_unified_model(
+def simulate_unified_model2(
     decision_vars,
     uncertain_params,
     constant_params,
@@ -162,7 +165,7 @@ def simulate_unified_model(
         wind_imbalance.append(max(0.0, x_w - G_wind[t]))
 
     # Evaluate objectives
-    wind_objectives = wind.evaluate(
+    revenue_lis = wind.evaluate(
         prices, wind_dispatch, G_wind, regulator.penalty
     )
 
@@ -170,7 +173,8 @@ def simulate_unified_model(
         prices, wind_dispatch, wind_imbalance
     )
 
-    return {
-        "wind_producer_objectives": wind_objectives,
-        "regulator_objectives": regulator_objectives
-    }
+    # return {
+    #     "wind_producer_objectives": wind_objectives,
+    #     "regulator_objectives": regulator_objectives
+    # }
+    return prices, revenue_lis, wind_dispatch
