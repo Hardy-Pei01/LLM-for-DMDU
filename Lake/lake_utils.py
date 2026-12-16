@@ -91,6 +91,23 @@ def adapt_params(name, uncertain_params):
     return adapter(uncertain_params) if adapter else uncertain_params
 
 
+# lake_3's regulator sets an emission cap a_R (A_t = min(a_C_t, a_R_t)) rather
+# than a pollution removal r_t (A_t = a_C_t - r_t, as in lake_1, lake_2 and
+# lake_4). Both definitions are consistent with the input description. To give
+# all four implementations the same effective decision, lake_3 receives the cap
+# a_R_t = a_C_t - r_t, so that min(a_C_t, a_C_t - r_t) = a_C_t - r_t. The
+# implementation itself is run as written.
+DECISION_ADAPTERS = {
+    "lake_3": lambda d: {**d, "r_regulator": [a - r for a, r in
+                                              zip(d["a_community"], d["r_regulator"])]},
+}
+
+
+def adapt_decisions(name, decisions):
+    adapter = DECISION_ADAPTERS.get(name)
+    return adapter(decisions) if adapter else decisions
+
+
 def load_implementation(name, absorbing=ABSORBING, verbose=True):
     """Execute an implementation file in its own namespace and return its
     simulate_lake_model. Files on disk are never modified."""
@@ -147,7 +164,7 @@ def run_all(r_level, decisions_a, uncertain_params, constants, verbose=True):
             np.random.seed(seed)
             random.seed(seed)
 
-            raw, x_crit = simulate(decisions, adapt_params(name, uncertain_params), constants)
+            raw, x_crit = simulate(adapt_decisions(name, decisions), adapt_params(name, uncertain_params), constants)
             if len(raw) < T:
                 n_short += 1
             runs.append(normalise_series(raw))
@@ -176,7 +193,7 @@ def probe_inflow(decisions_a, uncertain_params, constants, n=200):
             seed = SEED + 1000 * impl_index + rep
             np.random.seed(seed)
             random.seed(seed)
-            raw, _ = simulate(decisions, adapt_params(name, uncertain_params), constants)
+            raw, _ = simulate(adapt_decisions(name, decisions), adapt_params(name, uncertain_params), constants)
             series = normalise_series(raw)
             eps.append(series[1] - decisions_a[0])
         out[name] = (float(np.mean(eps)), float(np.std(eps, ddof=1)))
@@ -197,8 +214,8 @@ def probe_regulator_sensitivity(decisions_a, uncertain_params, constants):
         for r_level in (0.0, 0.003):
             np.random.seed(SEED)
             random.seed(SEED)
-            raw, _ = simulate({"a_community": list(decisions_a),
-                               "r_regulator": [r_level] * T},
+            raw, _ = simulate(adapt_decisions(name, {"a_community": list(decisions_a),
+                                                     "r_regulator": [r_level] * T}),
                               adapt_params(name, uncertain_params), constants)
             traces.append(normalise_series(raw))
         out[name] = float(np.abs(traces[0] - traces[1]).max())
