@@ -221,7 +221,7 @@ def simulate_lake_model(decisions, uncertain_params, constant_params):
         a_C_t = community.decide(t, X_t, decisions["r_regulator"][t], decisions)
         a_R_t = regulator.decide(t, X_t, a_C_t, decisions)
 
-        A_t = min(a_C_t - a_R_t, 1)
+        A_t = min(a_C_t, a_R_t)
 
         env.step(t, A_t)
 
