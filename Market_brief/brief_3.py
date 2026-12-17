@@ -17,19 +17,32 @@ class MarketEnvironment:
         # Fixed (known) parameters
         self.mu_D = constants["mu_D"]
         self.sigma_D = constants["sigma_D"]
-        self.mu_W = constants["mu_W"]
-        self.sigma_W = constants["sigma_W"]
+        self.mu_W = constants["mu_G"]
+        self.sigma_W = constants["sigma_G"]
 
-        self.Q_w = constants["Q_w"]
-        self.Q_c = constants["Q_c"]          # dict: conventional producer -> capacity
-        self.a = constants["solar_a"]
-        self.b = constants["solar_b"]
+        self.Q_w = np.inf
+        self.Q_c = {
+            "c1": constants["b_conv"][0],
+            "c2": constants["b_conv"][1],
+            "c3": constants["b_conv"][2]
+        }
+        self.a = constants["a"]
+        self.b = constants["b"]
 
         # Deep-uncertainty parameters (scenario inputs)
-        self.mu_c = uncertainties["mu_c"]    # dict
-        self.sigma_c = uncertainties["sigma_c"]
-        self.mu_s = uncertainties["mu_s"]
-        self.sigma_s = uncertainties["sigma_s"]
+        self.mu_c = {
+            "c1": uncertainties["mu_pi"][0],
+            "c2": uncertainties["mu_pi"][1],
+            "c3": uncertainties["mu_pi"][2]
+        }
+
+        self.sigma_c = {
+            "c1": uncertainties["sigma_pi"][0],
+            "c2": uncertainties["sigma_pi"][1],
+            "c3": uncertainties["sigma_pi"][2]
+        }
+        self.mu_s = uncertainties["mu_ps"]
+        self.sigma_s = uncertainties["sigma_ps"]
 
         self.T = 24
 
@@ -123,8 +136,8 @@ class WindProducer:
 
     def __init__(self, decisions: Dict[str, Any]):
         # decisions["wind"] contains wind-specific decisions
-        self.quantities = decisions["wind"]["q_w"]  # dict: t -> quantity
-        self.prices = decisions["wind"]["p_w"]      # dict: t -> price
+        self.quantities = [each[0] for each in decisions["wind_bids"]]
+        self.prices = [each[1] for each in decisions["wind_bids"]]
 
     def bid(self, t: int) -> Dict[str, float]:
         return {
@@ -145,15 +158,15 @@ class WindProducer:
             revenues.append(revenue)
             shortfalls.append(h["wind_shortfall"])
 
-        return {
-            # Objective W1
-            "W1_expected_profit": float(np.mean(revenues)),
-            # Objective W2
-            "W2_expected_imbalance": float(np.mean(shortfalls)),
-            # Objective W3
-            "W3_revenue_variance": float(np.var(revenues))
-        }
-
+        # return {
+        #     # Objective W1
+        #     "W1_expected_profit": float(np.mean(revenues)),
+        #     # Objective W2
+        #     "W2_expected_imbalance": float(np.mean(shortfalls)),
+        #     # Objective W3
+        #     "W3_revenue_variance": float(np.var(revenues))
+        # }
+        return revenues
 
 # ============================================================
 # 3. System Regulator Perspective
@@ -167,7 +180,7 @@ class SystemRegulator:
 
     def __init__(self, decisions: Dict[str, Any]):
         # decisions["regulator"] contains regulator-specific decisions
-        self.lambda_penalty = decisions["regulator"]["lambda_penalty"]
+        self.lambda_penalty = decisions["q_u"]
 
     @staticmethod
     def objectives(history: List[Dict[str, Any]]) -> Dict[str, float]:
@@ -206,6 +219,8 @@ class UnifiedMarketModel:
 
     def run(self) -> List[Dict[str, Any]]:
         history = []
+        price_lis = []
+        dispatch_lis = []
 
         for t in range(1, self.env.T + 1):
             demand = self.env.sample_demand()
@@ -213,7 +228,7 @@ class UnifiedMarketModel:
             prices = self.env.sample_prices()
 
             bids = {
-                "wind": self.wind.bid(t),
+                "wind": self.wind.bid(t-1),
                 "solar": {
                     "quantity": self.env.solar_quantity(t),
                     "price": prices["solar"]
@@ -234,15 +249,17 @@ class UnifiedMarketModel:
             )
 
             history.append(result)
+            price_lis.append(result["price"])
+            dispatch_lis.append(result["dispatch"]["wind"])
 
-        return history
+        return price_lis, dispatch_lis, history
 
 
 # ============================================================
 # 5. Public Interface Function
 # ============================================================
 
-def simulate_unified_model(
+def simulate_unified_model7(
     decisions: Dict[str, Any],
     uncertainties: Dict[str, Any],
     constants: Dict[str, Any]
@@ -293,9 +310,10 @@ def simulate_unified_model(
     regulator = SystemRegulator(decisions)
 
     model = UnifiedMarketModel(env, wind, regulator)
-    history = model.run()
+    price_lis, dispatch_lis, history = model.run()
 
-    return {
-        "wind_producer": WindProducer.objectives(history),
-        "system_regulator": SystemRegulator.objectives(history)
-    }
+    # return {
+    #     "wind_producer": WindProducer.objectives(history),
+    #     "system_regulator": SystemRegulator.objectives(history)
+    # }
+    return price_lis, WindProducer.objectives(history), dispatch_lis

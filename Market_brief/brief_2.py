@@ -18,18 +18,18 @@ class MarketEnvironment:
     def sample_state(self, rng: np.random.Generator, h: int):
         D = max(0.0, rng.normal(self.const["mu_D"], self.const["sigma_D"]))
 
-        W = rng.normal(self.const["mu_W"], self.const["sigma_W"])
-        W = np.clip(W, 0.0, self.const["W_max"])
+        W = rng.normal(self.const["mu_G"], self.const["sigma_G"])
+        W = np.clip(W, 0.0, np.inf)
 
         p_conv = rng.normal(
-            self.uncertain["mu_conv"],
-            self.uncertain["sigma_conv"],
-            size=self.const["n_conv"]
+            self.uncertain["mu_pi"],
+            self.uncertain["sigma_pi"],
+            size=3
         )
 
         p_solar = rng.normal(
-            self.uncertain["mu_solar"],
-            self.uncertain["sigma_solar"]
+            self.uncertain["mu_ps"],
+            self.uncertain["sigma_ps"]
         )
 
         return {
@@ -40,9 +40,9 @@ class MarketEnvironment:
         }
 
     def solar_quantity(self, h: int):
-        a = self.const["solar_a"]
-        b = self.const["solar_b"]
-        return max(0.0, a + b * np.cos(2 * np.pi * h / 24))
+        a = self.const["a"]
+        b = self.const["b"]
+        return max(0.0, a + b * np.cos(2 * np.pi * (h+1) / 24))
 
     def clear_market(self, state, wind_bid):
         """
@@ -53,7 +53,7 @@ class MarketEnvironment:
         bids = []
 
         # Conventional bids
-        for q, p in zip(self.const["q_conv"], state["p_conv"]):
+        for q, p in zip(self.const["b_conv"], state["p_conv"]):
             bids.append((p, q, "conv"))
 
         # Solar bid
@@ -108,12 +108,14 @@ class WindProducer:
     """
 
     def __init__(self, decision_vars: Dict[str, Any], penalty: float):
-        self.q = decision_vars["wind_quantity"]   # array-like, length 24
-        self.p = decision_vars["wind_price"]      # array-like, length 24
+        self.q = [each[0] for each in decision_vars]
+        self.p = [each[1] for each in decision_vars]
         self.penalty = penalty
 
     def evaluate(self, env: MarketEnvironment, rng, n_scenarios=1000):
         revenues = []
+        prices = []
+        dispatches = []
 
         for _ in range(n_scenarios):
             daily_revenue = 0.0
@@ -136,14 +138,17 @@ class WindProducer:
                 revenue = price * q_da - self.penalty * shortfall
                 daily_revenue += revenue
 
-            revenues.append(daily_revenue)
+                revenues.append(revenue)
+                prices.append(price)
+                dispatches.append(q_da)
 
         revenues = np.array(revenues)
 
-        return {
-            "W_expected_revenue": revenues.mean(),
-            "W_revenue_variance": revenues.var()
-        }
+        # return {
+        #     "W_expected_revenue": revenues.mean(),
+        #     "W_revenue_variance": revenues.var()
+        # }
+        return prices, list(revenues), dispatches
 
 
 # ============================================================
@@ -201,11 +206,11 @@ class Regulator:
 # Unified Model Interface
 # ============================================================
 
-def run_unified_market_model(
+def simulate_unified_model6(
     decision_vars: Dict[str, Any],
     uncertain_params: Dict[str, Any],
     constant_params: Dict[str, Any],
-    n_scenarios: int = 1000,
+    n_scenarios: int = 1,
     seed: int = 42
 ) -> Dict[str, float]:
     """
@@ -225,16 +230,16 @@ def run_unified_market_model(
     env = MarketEnvironment(constant_params, uncertain_params)
 
     wind = WindProducer(
-        decision_vars=decision_vars,
-        penalty=decision_vars["penalty"]
+        decision_vars=decision_vars["wind_bids"],
+        penalty=decision_vars["q_u"]
     )
 
     regulator = Regulator(
-        penalty=decision_vars["penalty"]
+        penalty=decision_vars["q_u"]
     )
 
-    results = {}
-    results.update(wind.evaluate(env, rng, n_scenarios))
-    results.update(regulator.evaluate(env, wind, rng, n_scenarios))
+    # results = {}
+    # results.update(wind.evaluate(env, rng, n_scenarios))
+    # results.update(regulator.evaluate(env, wind, rng, n_scenarios))
 
-    return results
+    return wind.evaluate(env, rng, n_scenarios)

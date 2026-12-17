@@ -15,15 +15,15 @@ class MarketEnvironment:
     def __init__(self, constants, uncertainties):
         self.mu_D = constants["mu_D"]
         self.sigma_D = constants["sigma_D"]
-        self.mu_w = constants["mu_w"]
-        self.sigma_w = constants["sigma_w"]
-        self.a = constants["solar_a"]
-        self.b = constants["solar_b"]
-        self.conventional_capacities = constants["conventional_capacities"]
+        self.mu_w = constants["mu_G"]
+        self.sigma_w = constants["sigma_G"]
+        self.a = constants["a"]
+        self.b = constants["b"]
+        self.conventional_capacities = constants["b_conv"]
         self.hours = constants.get("hours", 24)
 
-        self.conv_price_params = uncertainties["conventional_price_params"]
-        self.solar_price_params = uncertainties["solar_price_params"]
+        self.conv_price_params = uncertainties["conv_price_params"]
+        self.solar_price_params = {"mu":uncertainties["mu_ps"], "sigma":uncertainties["sigma_ps"]}
 
     # ----------------------------
     # Stochastic processes
@@ -38,7 +38,7 @@ class MarketEnvironment:
     def sample_conventional_prices(self):
         prices = []
         for params in self.conv_price_params:
-            prices.append(np.random.normal(params["mu"], params["sigma"]))
+            prices.append(np.random.normal(params[0], params[1]))
         return prices
 
     def sample_solar_price(self):
@@ -48,7 +48,7 @@ class MarketEnvironment:
         )
 
     def solar_quantity(self, hour):
-        return max(0.0, self.a + self.b * np.cos(2 * np.pi * hour / 24))
+        return max(0.0, self.a + self.b * np.cos(2 * np.pi * (hour+1) / 24))
 
     # ----------------------------
     # Corrected market clearing
@@ -99,8 +99,8 @@ class WindProducer:
     """
 
     def __init__(self, decisions: Dict[str, Any]):
-        self.bid_quantities = decisions["bid_quantities"]  # list length 24
-        self.bid_prices = decisions["bid_prices"]          # list length 24
+        self.bid_quantities = [each[0] for each in decisions]
+        self.bid_prices = [each[1] for each in decisions]
 
     def profit(self, prices, dispatch, wind_output, imbalance_penalty):
         """
@@ -108,6 +108,7 @@ class WindProducer:
         """
         profit = 0.0
         imbalance_volume = 0.0
+        revenue_lis = []
 
         for h in range(len(prices)):
             dispatched = dispatch[h]
@@ -119,8 +120,9 @@ class WindProducer:
 
             profit += revenue - penalty
             imbalance_volume += shortfall
+            revenue_lis.append(revenue - penalty)
 
-        return profit, imbalance_volume
+        return revenue_lis
 
 
 # ============================================================
@@ -133,7 +135,7 @@ class SystemRegulator:
     """
 
     def __init__(self, decisions: Dict[str, Any]):
-        self.imbalance_penalty = decisions["imbalance_penalty"]
+        self.imbalance_penalty = decisions
 
     def objectives(self, prices, imbalance_volume, wind_profit):
         return {
@@ -148,7 +150,7 @@ class SystemRegulator:
 # Unified Simulation Interface
 # ============================================================
 
-def simulate_market(
+def simulate_unified_model8(
     decision_variables: Dict[str, Any],
     uncertain_parameters: Dict[str, Any],
     constant_parameters: Dict[str, Any]
@@ -199,8 +201,8 @@ def simulate_market(
 
     # Instantiate components
     env = MarketEnvironment(constant_parameters, uncertain_parameters)
-    wind = WindProducer(decision_variables["wind"])
-    regulator = SystemRegulator(decision_variables["regulator"])
+    wind = WindProducer(decision_variables["wind_bids"])
+    regulator = SystemRegulator(decision_variables["q_u"])
 
     prices = []
     wind_dispatch = []
@@ -244,23 +246,24 @@ def simulate_market(
     # Evaluate objectives
     # ----------------------------
 
-    wind_profit, imbalance_volume = wind.profit(
+    revenue_lis = wind.profit(
         prices,
         wind_dispatch,
         wind_output,
         regulator.imbalance_penalty
     )
 
-    regulator_objectives = regulator.objectives(
-        prices,
-        imbalance_volume,
-        wind_profit
-    )
+    # regulator_objectives = regulator.objectives(
+    #     prices,
+    #     imbalance_volume,
+    #     wind_profit
+    # )
 
-    return {
-        "wind_producer": {
-            "expected_profit": wind_profit,
-            "expected_imbalance": imbalance_volume
-        },
-        "system_regulator": regulator_objectives
-    }
+    # return {
+    #     "wind_producer": {
+    #         "expected_profit": wind_profit,
+    #         "expected_imbalance": imbalance_volume
+    #     },
+    #     "system_regulator": regulator_objectives
+    # }
+    return prices, revenue_lis, wind_dispatch

@@ -15,7 +15,7 @@ class ElectricityMarketEnvironment:
         self.constants = constants
         self.uncertainties = uncertainties
 
-        self.T = constants["T"]
+        self.T = 24
         self.rng = np.random.default_rng(uncertainties.get("seed", None))
 
     # ------------------------
@@ -27,22 +27,22 @@ class ElectricityMarketEnvironment:
         return max(0.0, self.rng.normal(mu, sigma))
 
     def sample_wind(self):
-        mu, sigma = self.constants["mu_W"], self.constants["sigma_W"]
+        mu, sigma = self.constants["mu_G"], self.constants["sigma_G"]
         return max(0.0, self.rng.normal(mu, sigma))
 
     def sample_coal_prices(self):
         prices = []
-        for mu, sigma in self.uncertainties["coal_price_params"]:
+        for mu, sigma in self.uncertainties["conv_price_params"]:
             prices.append(self.rng.normal(mu, sigma))
         return prices
 
     def sample_solar_price(self):
-        mu, sigma = self.uncertainties["solar_price_params"]
+        mu, sigma = self.uncertainties["mu_ps"], self.uncertainties["sigma_ps"]
         return self.rng.normal(mu, sigma)
 
     def solar_quantity(self, t):
-        a, b = self.constants["solar_a"], self.constants["solar_b"]
-        return max(0.0, a + b * np.cos(2 * np.pi * t / 24))
+        a, b = self.constants["a"], self.constants["b"]
+        return max(0.0, a + b * np.cos(2 * np.pi * (t+1) / 24))
 
     # ------------------------
     # Market clearing
@@ -103,8 +103,8 @@ class WindProducer:
     """
 
     def __init__(self, decisions: Dict[str, Any], constants: Dict[str, Any]):
-        self.q = decisions["wind_quantity"]      # list of length T
-        self.p = decisions["wind_price"]         # list of length T
+        self.q = [each[0] for each in decisions]
+        self.p = [each[1] for each in decisions]
         self.capacity = constants["wind_capacity"]
 
     def bid(self, t):
@@ -116,11 +116,15 @@ class WindProducer:
 
     def evaluate_objective(self, prices, dispatch, wind_realizations, penalty):
         revenue = 0.0
+        revenue_lis = []
+        dispatch_lis = []
         for t in range(len(prices)):
             dispatched = dispatch[t].get("wind", 0.0)
             shortfall = max(0.0, dispatched - wind_realizations[t])
             revenue += dispatched * prices[t] - penalty * shortfall
-        return revenue
+            revenue_lis.append(dispatched * prices[t] - penalty * shortfall)
+            dispatch_lis.append(dispatched)
+        return revenue_lis, dispatch_lis
 
 
 # ============================================================
@@ -133,8 +137,8 @@ class SystemRegulator:
     """
 
     def __init__(self, decisions: Dict[str, Any]):
-        self.penalty = decisions["penalty"]
-        self.price_cap = decisions.get("price_cap", np.inf)
+        self.penalty = decisions
+        self.price_cap = np.inf
 
     def apply_price_cap(self, price):
         return min(price, self.price_cap)
@@ -166,7 +170,7 @@ class SystemRegulator:
 # Unified Simulation Interface
 # ============================================================
 
-def simulate_unified_model(
+def simulate_unified_model5(
     decision_vars: Dict[str, Dict[str, Any]],
     uncertain_params: Dict[str, Any],
     constant_params: Dict[str, Any],
@@ -215,15 +219,15 @@ def simulate_unified_model(
 
     # Initialize components
     env = ElectricityMarketEnvironment(constant_params, uncertain_params)
-    wind = WindProducer(decision_vars["wind"], constant_params)
-    regulator = SystemRegulator(decision_vars["regulator"])
+    wind = WindProducer(decision_vars["wind_bids"], constant_params)
+    regulator = SystemRegulator(decision_vars["q_u"])
 
     prices = []
     dispatches = []
     wind_realizations = []
 
     # Simulation loop
-    for t in range(constant_params["T"]):
+    for t in range(24):
         demand = env.sample_demand()
         wind_real = env.sample_wind()
         wind_realizations.append(wind_real)
@@ -235,7 +239,7 @@ def simulate_unified_model(
         bids = []
 
         # Coal bids
-        for i, (q, p) in enumerate(zip(constant_params["coal_quantities"], coal_prices)):
+        for i, (q, p) in enumerate(zip(constant_params["b_conv"], coal_prices)):
             bids.append({"agent": f"coal_{i}", "quantity": q, "price": p})
 
         # Solar bid
@@ -251,7 +255,7 @@ def simulate_unified_model(
         dispatches.append(dispatch)
 
     # Objective evaluation
-    wind_profit = wind.evaluate_objective(
+    revenue_lis, dispatch_lis = wind.evaluate_objective(
         prices, dispatches, wind_realizations, regulator.penalty
     )
 
@@ -259,7 +263,8 @@ def simulate_unified_model(
         dispatches, prices, wind_realizations
     )
 
-    return {
-        "wind_expected_profit": wind_profit,
-        **regulator_objectives,
-    }
+    # return {
+    #     "wind_expected_profit": wind_profit,
+    #     **regulator_objectives,
+    # }
+    return prices, revenue_lis, dispatch_lis
