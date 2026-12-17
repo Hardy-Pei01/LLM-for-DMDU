@@ -34,6 +34,7 @@ their inflow realisations and remain directly comparable, as they were before.
 
 import inspect
 from pathlib import Path
+import sys; sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Market_brief"))
 
 import numpy as np
 import pandas as pd
